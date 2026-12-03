@@ -1,0 +1,58 @@
+name: Build Windows EXE
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install pyinstaller customtkinter pillow
+
+      - name: Find main script and icon
+        id: find
+        shell: bash
+        run: |
+          main=$(grep -l "def main" *.py 2>/dev/null | head -1)
+          if [ -z "$main" ]; then
+            echo "Не найден .py файл с 'def main'. Файлы в репозитории:"
+            ls -la
+            exit 1
+          fi
+          icon=$(ls *.ico 2>/dev/null | head -1)
+          echo "Главный файл: $main"
+          echo "Иконка: ${icon:-нет}"
+          echo "main=$main" >> "$GITHUB_OUTPUT"
+          echo "icon=$icon" >> "$GITHUB_OUTPUT"
+
+      - name: Build EXE
+        shell: bash
+        run: |
+          args="--noconfirm --onefile --windowed --name Tweaker --collect-all customtkinter"
+          if [ -n "${{ steps.find.outputs.icon }}" ]; then
+            args="$args --icon ${{ steps.find.outputs.icon }} --add-data ${{ steps.find.outputs.icon }};."
+          fi
+          python -m PyInstaller $args "${{ steps.find.outputs.main }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tweaker
+          path: dist/Tweaker.exe
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Tweaker.exe
